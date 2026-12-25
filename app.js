@@ -3,6 +3,7 @@ import { Cloud, lokal } from './speicher.js';
 import { fotoArt, verarbeiten, ortszeit } from './bilder.js';
 
 const $ = id => document.getElementById(id);
+const VERSION = 3;                 // steht im Menü. Bei jeder neuen Version auch LAGER in sw.js hochzählen
 const RUHE_MS = 5 * 60 * 1000;     // Sperre bei Untätigkeit
 const MAX_ANZEIGE = 400;           // so viele Anzeigebilder bleiben auf dem Gerät
 
@@ -155,6 +156,7 @@ function sperreZeigen() {
   $('pw').value = '';
   $('sperre-meldung').textContent = '';
   infoZeigen();
+  updateLaden();
   if (!document.hidden && matchMedia('(hover: hover)').matches) $('pw').focus();
 }
 function infoZeigen() {
@@ -165,7 +167,7 @@ function infoZeigen() {
 
 document.addEventListener('visibilitychange', () => {
   $('schleier').hidden = !document.hidden;
-  if (document.hidden) sperren();
+  if (document.hidden) sperren(); else updateSuchen();
 });
 addEventListener('pagehide', sperren);
 document.addEventListener('freeze', sperren);
@@ -252,6 +254,7 @@ async function starten(hs) {
   S = Object.assign(neu, { hs, cloud: new Cloud(zugang), tot: false, d });
   $('pw').value = '';
   if (ansicht.o && !ordner(ansicht.o)) ansicht = { a: 'ordner', o: null };
+  neuMischen();
   zeigen('app');
   ruheNeu();
   zeichnen();
@@ -377,8 +380,22 @@ const zeitpunkt = new Intl.DateTimeFormat('de', { dateStyle: 'medium', timeStyle
 
 const sortKey = () => 'sort:' + (ansicht.o || 'alle');
 const sortierung = () => localStorage.getItem(sortKey()) || 'd-';
+// Zufällig: Die Reihenfolge hängt nur von der Mischung und der Foto-ID ab. So bleibt sie beim
+// Abgleich und beim Hochladen stehen und ändert sich erst mit einer neuen Mischung.
+let mischung = 0;
+function neuMischen() { mischung = crypto.getRandomValues(new Uint32Array(1))[0]; }
+function los(id) {
+  let h = mischung;
+  for (let i = 0; i < 32; i += 8) {
+    h = Math.imul(h ^ parseInt(id.slice(i, i + 8), 16), 0x9e3779b1);
+    h = Math.imul(h ^ h >>> 15, 0x85ebca6b);
+    h ^= h >>> 13;
+  }
+  return h >>> 0;
+}
 function sortiert(fotos) {
   const [nach, r] = sortierung();
+  if (nach === 'z') return fotos.map(f => [los(f.id), f]).sort((a, b) => a[0] - b[0]).map(x => x[1]);
   const v = r === '-' ? -1 : 1;
   const datum = (a, b) => a.z < b.z ? -1 : a.z > b.z ? 1 : 0;
   const name = (a, b) => vergleich.compare(a.n, b.n);
@@ -457,7 +474,10 @@ function zeichnen() {
   $('neu-ordner').hidden = !imOrdner;
   $('r-alle').toggleAttribute('aria-current', false); $('r-ordner').toggleAttribute('aria-current', false);
   $(imOrdner ? 'r-ordner' : 'r-alle').setAttribute('aria-current', 'page');
-  $('sortierung').value = sortierung();
+  const wahlfeld = $('sortierung'), zufaellig = sortierung() === 'z', nochmalMischen = wahlfeld.querySelector('[value=neu]');
+  if (zufaellig && !nochmalMischen) wahlfeld.append(el('option', { value: 'neu', textContent: 'Neu mischen' }));
+  else if (!zufaellig) nochmalMischen?.remove();
+  wahlfeld.value = sortierung();
 
   const teile = [];
   const unter = suche ? ordnerSortiert(suche.ordner) : imOrdner ? ordnerSortiert(alleOrdner().filter(x => obenVon(x) === o)) : [];
@@ -592,7 +612,13 @@ addEventListener('popstate', e => {
 $('r-alle').onclick = () => ansicht.a !== 'alle' && gehe({ a: 'alle', o: null });
 $('r-ordner').onclick = () => (ansicht.a !== 'ordner' || ansicht.o) && gehe({ a: 'ordner', o: null });
 $('zurueck').onclick = () => gehe({ a: 'ordner', o: obenVon(ordner(ansicht.o)) });
-$('sortierung').onchange = e => { localStorage.setItem(sortKey(), e.target.value); zeichnen(); scrollTo(0, 0); };
+$('sortierung').onchange = e => {
+  const w = e.target.value;
+  if (w === 'z' || w === 'neu') neuMischen();
+  localStorage.setItem(sortKey(), w === 'neu' ? 'z' : w);
+  zeichnen();
+  scrollTo(0, 0);
+};
 $('zu').onclick = sperren;
 
 const RASTER = ['klein', 'mittel', 'gross'];
@@ -762,8 +788,11 @@ async function ordnerLoeschen(id) {
 
 // ---------- Hochladen ----------
 
+let dateiwahl = false; // solange die Fotoauswahl offen ist, darf die Seite nicht neu laden
+$('datei').addEventListener('click', () => { dateiwahl = true; });
+$('datei').addEventListener('cancel', () => { dateiwahl = false; });
 $('hoch').onclick = () => $('datei').click();
-$('datei').onchange = e => { const l = [...e.target.files]; e.target.value = ''; annehmen(l); };
+$('datei').onchange = e => { dateiwahl = false; const l = [...e.target.files]; e.target.value = ''; annehmen(l); };
 addEventListener('dragover', e => { e.preventDefault(); if (e.dataTransfer) e.dataTransfer.dropEffect = S ? 'copy' : 'none'; });
 addEventListener('drop', e => { e.preventDefault(); if (S && e.dataTransfer.files.length) annehmen([...e.dataTransfer.files]); });
 
@@ -1102,6 +1131,7 @@ $('menue').onclick = async () => {
       z('abgleich', 'Jetzt abgleichen', `${fotosText(f.length)}, ${groesse(f.reduce((a, x) => a + x.g, 0))} belegt`),
       z('koppeln', 'Weiteres Gerät verbinden'), z('passwort', 'Passwort ändern'), z('code', 'Neuer Wiederherstellungsschlüssel'),
       z('trennen', 'Tresor von diesem Gerät entfernen')),
+    el('p', { className: 'hinweis', textContent: `Version ${VERSION}` }),
     el('div', { className: 'knoepfe' }, el('button', { type: 'button', className: 'leise', textContent: 'Schließen', onclick: () => fertig(null) }))];
   });
   if (w && S) AKTIONEN[w](o);
@@ -1252,6 +1282,20 @@ async function geraetAnlegen(kopf, zugang, hs) {
   $('einrichten').replaceChildren();
   await starten(hs);
 }
+
+// ---------- Updates ----------
+// Liegt auf GitHub eine neue Version, holt sie der Service Worker. Übernommen wird sie nur am
+// Sperrbildschirm und nie, solange ein Passwort eingetippt wird oder Fotos auf das Hochladen warten.
+
+let updateDa = false;
+function updateSuchen() { navigator.serviceWorker?.getRegistration().then(r => r?.update()).catch(() => {}); updateLaden(); }
+function updateLaden() {
+  if (!updateDa || S || !geraet || document.hidden || $('sperre').hidden || $('pw').value || $('auf').disabled || $('dlg').open) return;
+  if (dateiwahl || laufend || warte.length || wahl.length) return;
+  updateDa = false;
+  location.reload();
+}
+if (navigator.serviceWorker?.controller) navigator.serviceWorker.addEventListener('controllerchange', () => { updateDa = true; updateLaden(); });
 
 // ---------- Start ----------
 

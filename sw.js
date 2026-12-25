@@ -1,5 +1,5 @@
 // Service Worker: App startet auch ohne Netz und nimmt "Teilen → Tresor" entgegen.
-const LAGER = 'tresor-app-v2';
+const LAGER = 'tresor-app-v3';
 const DATEIEN = ['./', 'index.html', 'style.css', 'app.js', 'krypto.js', 'speicher.js', 'bilder.js', 'manifest.webmanifest', 'icon-192.png', 'icon-512.png', 'icon-maskable.png'];
 
 self.addEventListener('install', e => {
