@@ -3,7 +3,7 @@ import { Cloud, lokal } from './speicher.js';
 import { fotoArt, verarbeiten, ortszeit } from './bilder.js';
 
 const $ = id => document.getElementById(id);
-const VERSION = 3;                 // steht im Menü. Bei jeder neuen Version auch LAGER in sw.js hochzählen
+const VERSION = 4;                 // steht im Menü. Bei jeder neuen Version auch LAGER in sw.js hochzählen
 const RUHE_MS = 5 * 60 * 1000;     // Sperre bei Untätigkeit
 const MAX_ANZEIGE = 400;           // so viele Anzeigebilder bleiben auf dem Gerät
 
@@ -378,8 +378,10 @@ const vergleich = new Intl.Collator('de', { numeric: true, sensitivity: 'base' }
 const monat = new Intl.DateTimeFormat('de', { month: 'long', year: 'numeric' });
 const zeitpunkt = new Intl.DateTimeFormat('de', { dateStyle: 'medium', timeStyle: 'short' });
 
-const sortKey = () => 'sort:' + (ansicht.o || 'alle');
-const sortierung = () => localStorage.getItem(sortKey()) || 'd-';
+// Gemerkt je Ordner, für "Alle Fotos" und für die Ordnerübersicht. Dort gilt am Anfang Name A–Z.
+const inUebersicht = () => ansicht.a === 'ordner' && !ansicht.o;
+const sortKey = () => 'sort:' + (ansicht.o || (inUebersicht() ? 'ordner' : 'alle'));
+const sortierung = () => localStorage.getItem(sortKey()) || (inUebersicht() ? 'n+' : 'd-');
 // Zufällig: Die Reihenfolge hängt nur von der Mischung und der Foto-ID ab. So bleibt sie beim
 // Abgleich und beim Hochladen stehen und ändert sich erst mit einer neuen Mischung.
 let mischung = 0;
@@ -402,6 +404,16 @@ function sortiert(fotos) {
   return fotos.sort(nach === 'n' ? (a, b) => v * (name(a, b) || datum(a, b)) : (a, b) => v * (datum(a, b) || name(a, b)));
 }
 const ordnerSortiert = l => l.sort((a, b) => vergleich.compare(a.n, b.n));
+// Ordnerkacheln folgen derselben Wahl wie die Fotos. Als Datum zählt das neueste Foto im Ordner
+// samt Unterordnern, leere Ordner stehen bei einer Sortierung nach Datum immer am Ende.
+function kachelnSortiert(l) {
+  const [nach, r] = sortierung();
+  if (nach === 'z') return l.map(x => [los(x.o.id), x]).sort((a, b) => a[0] - b[0]).map(x => x[1]);
+  const v = r === '-' ? -1 : 1;
+  const name = (a, b) => vergleich.compare(a.o.n, b.o.n);
+  if (nach === 'n') return l.sort((a, b) => v * name(a, b));
+  return l.sort((a, b) => !a.neu - !b.neu || (a.neu < b.neu ? -v : a.neu > b.neu ? v : name(a, b)));
+}
 
 // ---------- Suche ----------
 // Läuft nur im Arbeitsspeicher über den entschlüsselten Index. Jedes Wort muss im Dateinamen,
@@ -480,8 +492,8 @@ function zeichnen() {
   wahlfeld.value = sortierung();
 
   const teile = [];
-  const unter = suche ? ordnerSortiert(suche.ordner) : imOrdner ? ordnerSortiert(alleOrdner().filter(x => obenVon(x) === o)) : [];
-  if (unter.length) teile.push(el('div', { className: 'ordnerliste' }, ...unter.map(x => ordnerKachel(x, fotos))));
+  const unter = suche ? suche.ordner : imOrdner ? alleOrdner().filter(x => obenVon(x) === o) : [];
+  if (unter.length) teile.push(el('div', { className: 'ordnerliste' }, ...kachelnSortiert(unter.map(x => ordnerInhalt(x, fotos))).map(ordnerKachel)));
 
   sichtbar = sortiert(sucht ? suche?.fotos || [] : imOrdner ? fotos.filter(f => ordnerVon(f) === o) : fotos);
   if (imOrdner && !o && sichtbar.length) teile.push(el('div', { className: 'gruppe' }, el('h2', { textContent: 'Ohne Ordner' })));
@@ -497,7 +509,7 @@ function zeichnen() {
   }
   $('treffer').textContent = !suche ? '' : [unter.length && (unter.length === 1 ? '1 Ordner' : `${unter.length} Ordner`), fotosText(sichtbar.length)].filter(Boolean).join(', ');
   if (!teile.length) teile.push(sucht ? sucheLeer(!!suche) : leer(imOrdner, o));
-  $('sortierung').hidden = !sichtbar.length;
+  $('sortierung').hidden = !sichtbar.length && !unter.length;
   for (const id of auswahl) if (!S.d.fotos[id] || S.d.fotos[id].del) auswahl.delete(id);
 
   beobachter?.disconnect();
@@ -525,14 +537,17 @@ function kachel(f) {
   if (f.t) vorschauSetzen(b, vorschauUrls.get(f.id)); else b.prepend(el('span', { className: 'ohne', textContent: f.n }));
   return b;
 }
-function ordnerKachel(o, fotos) {
+function ordnerInhalt(o, fotos) {
   const ids = new Set([o.id]);
   for (let vorher = 0; vorher !== ids.size;) { vorher = ids.size; for (const x of alleOrdner()) if (ids.has(x.p)) ids.add(x.id); }
   const drin = fotos.filter(f => ids.has(f.o));
-  const titelfoto = drin.filter(f => f.t).reduce((a, f) => !a || f.z > a.z ? f : a, null);
+  const neuestes = l => l.reduce((a, f) => !a || f.z > a.z ? f : a, null);
+  return { o, zahl: drin.length, neu: neuestes(drin)?.z || '', titelfoto: neuestes(drin.filter(f => f.t)) };
+}
+function ordnerKachel({ o, zahl, titelfoto }) {
   const bild = el('span', { className: 'titelbild', 'data-vorschau': titelfoto?.id }, symbol('ordner'));
   if (titelfoto) vorschauSetzen(bild, vorschauUrls.get(titelfoto.id));
-  return el('button', { className: 'ordner', onclick: () => gehe({ a: 'ordner', o: o.id }) }, bild, el('strong', { textContent: o.n }), el('small', { textContent: fotosText(drin.length) }));
+  return el('button', { className: 'ordner', onclick: () => gehe({ a: 'ordner', o: o.id }) }, bild, el('strong', { textContent: o.n }), el('small', { textContent: fotosText(zahl) }));
 }
 
 // Vorschaubilder erst laden, wenn sie in die Nähe des Bildschirms kommen.
