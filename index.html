@@ -1,0 +1,97 @@
+<!DOCTYPE html>
+<html lang="de">
+<head>
+<meta charset="utf-8">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self'; style-src 'self'; img-src 'self' blob:; connect-src 'self' https://*.backblazeb2.com; manifest-src 'self'; worker-src 'self'; form-action 'self'; base-uri 'none'">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="robots" content="noindex, nofollow">
+<meta name="referrer" content="no-referrer">
+<meta name="theme-color" content="#131518">
+<meta name="color-scheme" content="dark">
+<title>Tresor</title>
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="icon" href="icon-192.png">
+<link rel="stylesheet" href="style.css">
+<script type="module" src="app.js"></script>
+</head>
+<body>
+
+<main id="sperre" class="tuer" hidden>
+  <form id="sperre-form">
+    <h1>Tresor</h1>
+    <label for="pw">Passwort</label>
+    <input id="pw" type="password" autocomplete="current-password" required>
+    <p id="sperre-meldung" class="meldung" role="alert"></p>
+    <button class="haupt" id="auf">Entsperren</button>
+    <button type="button" class="leise" id="vergessen">Passwort vergessen?</button>
+    <p id="sperre-info" class="hinweis"></p>
+  </form>
+</main>
+
+<main id="einrichten" class="tuer" hidden></main>
+
+<div id="app" hidden>
+  <header id="kopf">
+    <button id="zurueck" class="symbol" aria-label="Zurück" hidden></button>
+    <h1 id="titel"></h1>
+    <span id="status" role="status"></span>
+    <button id="suchen" class="symbol" aria-label="Suchen" title="Suchen (Strg+F)"></button>
+    <button id="neu-ordner" class="symbol" aria-label="Neuer Ordner" title="Neuer Ordner"></button>
+    <button id="hoch" class="symbol" aria-label="Fotos hinzufügen" title="Fotos hinzufügen"></button>
+    <button id="zu" class="symbol" aria-label="Jetzt sperren" title="Jetzt sperren"></button>
+    <button id="menue" class="symbol" aria-label="Menü" title="Menü"></button>
+  </header>
+  <nav id="leiste">
+    <div id="suchzeile" role="search" hidden>
+      <input id="suche" type="search" aria-label="Suchen" placeholder="Name, Ordner oder Datum" autocomplete="off" autocapitalize="none" spellcheck="false" enterkeyhint="search" maxlength="200">
+      <button id="suche-zu" class="leise">Abbrechen</button>
+    </div>
+    <span id="treffer" role="status" hidden></span>
+    <div class="reiter">
+      <button id="r-alle">Alle Fotos</button>
+      <button id="r-ordner">Ordner</button>
+    </div>
+    <select id="sortierung" aria-label="Sortierung">
+      <option value="d-">Neueste zuerst</option>
+      <option value="d+">Älteste zuerst</option>
+      <option value="n+">Name A–Z</option>
+      <option value="n-">Name Z–A</option>
+    </select>
+  </nav>
+  <div id="inhalt"></div>
+  <div id="fuss">
+    <div id="laden" role="status" hidden><span></span><progress></progress><button id="nochmal" hidden>Erneut versuchen</button></div>
+    <div id="auswahl" hidden>
+      <button id="a-ende" class="symbol" aria-label="Auswahl beenden"></button>
+      <span id="a-zahl"></span>
+      <button id="a-alle">Alle</button>
+      <button id="a-ordner">Verschieben</button>
+      <button id="a-laden">Herunterladen</button>
+      <button id="a-weg" class="gefahr">Löschen</button>
+    </div>
+  </div>
+</div>
+
+<div id="betrachter" role="dialog" aria-label="Foto" hidden>
+  <div id="buehne"><img id="bild" alt="" draggable="false"><p id="b-text"></p></div>
+  <button id="b-vor" class="symbol" aria-label="Vorheriges Foto"></button>
+  <button id="b-nach" class="symbol" aria-label="Nächstes Foto"></button>
+  <div id="b-kopf">
+    <button id="b-zu" class="symbol" aria-label="Schließen"></button>
+    <div><strong id="b-name"></strong><span id="b-info"></span></div>
+  </div>
+  <div id="b-fuss">
+    <button id="b-laden">Herunterladen</button>
+    <button id="b-ordner">Verschieben</button>
+    <button id="b-umbenennen">Umbenennen</button>
+    <button id="b-weg" class="gefahr">Löschen</button>
+  </div>
+</div>
+
+<dialog id="dlg"></dialog>
+<div id="toast" role="status" hidden></div>
+<div id="schleier" hidden></div>
+<input id="datei" type="file" accept="image/*" multiple hidden>
+<noscript>Der Tresor braucht JavaScript.</noscript>
+</body>
+</html>

@@ -1,0 +1,23 @@
+{
+  "id": "./",
+  "name": "Tresor",
+  "short_name": "Tresor",
+  "description": "Private, verschlüsselte Fotogalerie",
+  "lang": "de",
+  "start_url": "./",
+  "scope": "./",
+  "display": "standalone",
+  "background_color": "#131518",
+  "theme_color": "#131518",
+  "icons": [
+    { "src": "icon-192.png", "sizes": "192x192", "type": "image/png" },
+    { "src": "icon-512.png", "sizes": "512x512", "type": "image/png" },
+    { "src": "icon-maskable.png", "sizes": "512x512", "type": "image/png", "purpose": "maskable" }
+  ],
+  "share_target": {
+    "action": "./teilen",
+    "method": "POST",
+    "enctype": "multipart/form-data",
+    "params": { "files": [{ "name": "fotos", "accept": ["image/*"] }] }
+  }
+}
