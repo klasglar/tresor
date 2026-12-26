@@ -160,6 +160,14 @@ dialog .knoepfe { display: flex; flex-wrap: wrap; justify-content: flex-end; gap
 dialog .liste { display: grid; gap: 2px; margin: 0 -10px; }
 dialog .liste button { background: none; text-align: left; padding: 10px; overflow-wrap: anywhere; }
 dialog .liste button:hover { background: var(--flaeche2); }
+/* Ordnerauswahl: oben verankert, damit das Suchfeld beim Tippen stehen bleibt und nicht hinter die Handytastatur rutscht */
+dialog:has(.ordnerwahl) { --rand: 24px; margin-top: var(--rand); overflow: hidden; }
+dialog .ordnerwahl { display: flex; flex-direction: column; max-height: calc(100dvh - 2 * var(--rand) - 44px); }
+.ordnerwahl > * { flex: none; }
+.ordnerwahl h2 { overflow-wrap: anywhere; }
+.ordnerwahl .liste { flex: 0 1 auto; min-height: 0; overflow-y: auto; overscroll-behavior: contain; align-content: start; }
+.ordnerwahl .liste button:focus-visible { outline-offset: -2px; }
+.ordnerwahl .liste .hinweis { padding: 10px; }
 dialog .liste small { display: block; color: var(--leiser); font-size: 13px; }
 .stufe1 { margin-left: 20px; } .stufe2 { margin-left: 40px; } .stufe3 { margin-left: 60px; }
 
@@ -167,6 +175,7 @@ dialog .liste small { display: block; color: var(--leiser); font-size: 13px; }
 #schleier { position: fixed; inset: 0; z-index: 99; background: var(--grund); }
 
 @media (min-width: 700px) {
+  dialog:has(.ordnerwahl) { --rand: 10vh; }
   .raster { grid-template-columns: repeat(auto-fill, minmax(165px, 1fr)); }
   [data-raster=klein] .raster { grid-template-columns: repeat(auto-fill, minmax(110px, 1fr)); }
   [data-raster=gross] .raster { grid-template-columns: repeat(auto-fill, minmax(260px, 1fr)); }

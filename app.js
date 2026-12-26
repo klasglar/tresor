@@ -3,7 +3,7 @@ import { Cloud, lokal } from './speicher.js';
 import { fotoArt, verarbeiten, ortszeit } from './bilder.js';
 
 const $ = id => document.getElementById(id);
-const VERSION = 4;                 // steht im Menü. Bei jeder neuen Version auch LAGER in sw.js hochzählen
+const VERSION = 5;                 // steht im Menü. Bei jeder neuen Version auch LAGER in sw.js hochzählen
 const RUHE_MS = 5 * 60 * 1000;     // Sperre bei Untätigkeit
 const MAX_ANZEIGE = 400;           // so viele Anzeigebilder bleiben auf dem Gerät
 
@@ -695,8 +695,12 @@ $('a-weg').onclick = async () => { if (await loeschen([...auswahl])) auswahlEnde
 
 // ---------- Aktionen mit Fotos ----------
 
+// Ohne Suchtext erscheint der Ordnerbaum. Beim Suchen müssen alle Wörter im Pfad vorkommen und
+// mindestens eines im Ordner selbst, sonst stünde unter "Urlaub" auch jeder Unterordner.
+const MAUS = matchMedia('(hover: hover) and (pointer: fine)');
 function ordnerWaehlen(titel) {
-  return dialog(titel, fertig => {
+  return dialog(titel, (fertig, f) => {
+    f.className = 'ordnerwahl';
     const zeilen = [];
     const baum = (p, tiefe) => {
       for (const o of ordnerSortiert(alleOrdner().filter(x => obenVon(x) === p))) {
@@ -705,14 +709,41 @@ function ordnerWaehlen(titel) {
       }
     };
     baum(null, 0);
-    return [el('div', { className: 'liste' }, el('button', { type: 'button', textContent: 'Ohne Ordner', onclick: () => fertig({ o: null }) }), ...zeilen),
-      el('div', { className: 'knoepfe' }, abbrechen(fertig), el('button', { type: 'button', textContent: 'Neuer Ordner', onclick: () => fertig({ neu: true }) }))];
+    // Am Handy soll die Tastatur erst beim Antippen des Suchfelds aufgehen und nicht gleich die Liste verdecken.
+    const alles = [el('button', { type: 'button', autofocus: !MAUS.matches, textContent: 'Ohne Ordner', onclick: () => fertig({ o: null }) }), ...zeilen];
+    const liste = el('div', { className: 'liste' }, ...alles);
+    const i = zeilen.length > 0 && el('input', { type: 'search', 'aria-label': 'Ordner suchen', placeholder: 'Ordner suchen', autocomplete: 'off', autocapitalize: 'none', spellcheck: 'false', enterkeyhint: 'search', maxLength: 200 });
+    let treffer = null;
+    const pfad = o => { const p = ordner(obenVon(o)); return p ? [...pfad(p), p.n] : []; };
+    const filtern = () => {
+      const worte = schlicht(i.value).split(/\s+/).filter(Boolean);
+      treffer = worte.length ? ordnerSortiert(alleOrdner().filter(o => {
+        const n = schlicht(o.n), ganz = schlicht([...pfad(o), o.n].join('\n'));
+        return worte.every(w => ganz.includes(w)) && worte.some(w => n.includes(w));
+      })) : null;
+      liste.replaceChildren(...!treffer ? alles : treffer.length ? treffer.map(o => {
+        const p = pfad(o);
+        return el('button', { type: 'button', onclick: () => fertig({ o: o.id }) }, o.n, p.length > 0 && el('small', { textContent: 'in ' + p.join(' › ') }));
+      }) : [el('p', { className: 'hinweis', role: 'status', textContent: 'Kein Ordner gefunden.' })]);
+      liste.scrollTop = 0;
+    };
+    if (i) {
+      i.addEventListener('input', filtern);
+      i.addEventListener('keydown', e => {
+        if (e.key === 'Escape' && i.value) { e.preventDefault(); i.value = ''; filtern(); } // erst die Suche leeren, dann schließen
+        else if (e.key === 'Enter' && !e.isComposing) { e.preventDefault(); if (!MAUS.matches) i.blur(); else if (treffer?.length === 1) fertig({ o: treffer[0].id }); }
+      });
+      liste.addEventListener('touchmove', () => i.blur(), { passive: true }); // Tastatur weg, sobald man durch die Liste wischt
+    }
+    // Ohne Treffer wird der Suchtext als Name für den neuen Ordner vorgeschlagen.
+    return [i, liste, el('div', { className: 'knoepfe' }, abbrechen(fertig),
+      el('button', { type: 'button', textContent: 'Neuer Ordner', onclick: () => fertig({ neu: true, n: treffer?.length === 0 ? i.value.trim() : '' }) }))];
   });
 }
 async function ordnerZiel(titel) {
   const w = await ordnerWaehlen(titel);
   if (!w?.neu) return w;
-  const id = await ordnerAnlegen(null);
+  const id = await ordnerAnlegen(null, w.n);
   return id ? { o: id } : null;
 }
 
@@ -766,8 +797,8 @@ async function herunterladen(ids) {
 
 // ---------- Ordner ----------
 
-async function ordnerAnlegen(oben) {
-  const n = await textFrage('Neuer Ordner', '', 'Anlegen');
+async function ordnerAnlegen(oben, vorschlag = '') {
+  const n = await textFrage('Neuer Ordner', vorschlag, 'Anlegen');
   if (!n || !S) return null;
   const id = K.neueId();
   aendern('ordner', id, { n, p: oben });
