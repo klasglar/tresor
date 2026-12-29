@@ -3,7 +3,7 @@ import { Cloud, lokal } from './speicher.js';
 import { fotoArt, verarbeiten, ortszeit } from './bilder.js';
 
 const $ = id => document.getElementById(id);
-const VERSION = 5;                 // steht im Menü. Bei jeder neuen Version auch LAGER in sw.js hochzählen
+const VERSION = 6;                 // steht im Menü. Bei jeder neuen Version auch LAGER in sw.js hochzählen
 const RUHE_MS = 5 * 60 * 1000;     // Sperre bei Untätigkeit
 const MAX_ANZEIGE = 400;           // so viele Anzeigebilder bleiben auf dem Gerät
 
@@ -381,7 +381,13 @@ const zeitpunkt = new Intl.DateTimeFormat('de', { dateStyle: 'medium', timeStyle
 // Gemerkt je Ordner, für "Alle Fotos" und für die Ordnerübersicht. Dort gilt am Anfang Name A–Z.
 const inUebersicht = () => ansicht.a === 'ordner' && !ansicht.o;
 const sortKey = () => 'sort:' + (ansicht.o || (inUebersicht() ? 'ordner' : 'alle'));
-const sortierung = () => localStorage.getItem(sortKey()) || (inUebersicht() ? 'n+' : 'd-');
+// Nach Anzahl (m) geht es nur, wo Ordner zu sehen sind. Einzelne Fotos stehen dabei nach Datum.
+const hierOrdner = () => ansicht.a === 'ordner' ? alleOrdner().filter(x => obenVon(x) === ansicht.o) : [];
+function sortierung() {
+  const w = localStorage.getItem(sortKey());
+  return w && (w[0] !== 'm' || hierOrdner().length) ? w : inUebersicht() ? 'n+' : 'd-';
+}
+const fotoSortierung = () => { const w = sortierung(); return w[0] === 'm' ? 'd-' : w; };
 // Zufällig: Die Reihenfolge hängt nur von der Mischung und der Foto-ID ab. So bleibt sie beim
 // Abgleich und beim Hochladen stehen und ändert sich erst mit einer neuen Mischung.
 let mischung = 0;
@@ -396,7 +402,7 @@ function los(id) {
   return h >>> 0;
 }
 function sortiert(fotos) {
-  const [nach, r] = sortierung();
+  const [nach, r] = fotoSortierung();
   if (nach === 'z') return fotos.map(f => [los(f.id), f]).sort((a, b) => a[0] - b[0]).map(x => x[1]);
   const v = r === '-' ? -1 : 1;
   const datum = (a, b) => a.z < b.z ? -1 : a.z > b.z ? 1 : 0;
@@ -412,6 +418,7 @@ function kachelnSortiert(l) {
   const v = r === '-' ? -1 : 1;
   const name = (a, b) => vergleich.compare(a.o.n, b.o.n);
   if (nach === 'n') return l.sort((a, b) => v * name(a, b));
+  if (nach === 'm') return l.sort((a, b) => v * (a.zahl - b.zahl) || name(a, b)); // zahl zählt Unterordner mit, wie auf der Kachel
   return l.sort((a, b) => !a.neu - !b.neu || (a.neu < b.neu ? -v : a.neu > b.neu ? v : name(a, b)));
 }
 
@@ -487,19 +494,23 @@ function zeichnen() {
   $('r-alle').toggleAttribute('aria-current', false); $('r-ordner').toggleAttribute('aria-current', false);
   $(imOrdner ? 'r-ordner' : 'r-alle').setAttribute('aria-current', 'page');
   const wahlfeld = $('sortierung'), zufaellig = sortierung() === 'z', nochmalMischen = wahlfeld.querySelector('[value=neu]');
+  const nachZahl = wahlfeld.querySelectorAll('[value^=m]');
+  if (!hierOrdner().length) nachZahl.forEach(x => x.remove());
+  else if (!nachZahl.length) wahlfeld.querySelector('[value=z]').before(el('option', { value: 'm-', textContent: 'Meiste Fotos' }), el('option', { value: 'm+', textContent: 'Wenigste Fotos' }));
   if (zufaellig && !nochmalMischen) wahlfeld.append(el('option', { value: 'neu', textContent: 'Neu mischen' }));
   else if (!zufaellig) nochmalMischen?.remove();
   wahlfeld.value = sortierung();
 
   const teile = [];
-  const unter = suche ? suche.ordner : imOrdner ? alleOrdner().filter(x => obenVon(x) === o) : [];
+  const unter = suche ? suche.ordner : hierOrdner();
   if (unter.length) teile.push(el('div', { className: 'ordnerliste' }, ...kachelnSortiert(unter.map(x => ordnerInhalt(x, fotos))).map(ordnerKachel)));
 
   sichtbar = sortiert(sucht ? suche?.fotos || [] : imOrdner ? fotos.filter(f => ordnerVon(f) === o) : fotos);
   if (imOrdner && !o && sichtbar.length) teile.push(el('div', { className: 'gruppe' }, el('h2', { textContent: 'Ohne Ordner' })));
+  const nachMonat = fotoSortierung()[0] === 'd';
   let schluessel = null, raster = null;
   for (const f of sichtbar) {
-    const k = sortierung()[0] === 'd' ? f.z.slice(0, 7) : '';
+    const k = nachMonat ? f.z.slice(0, 7) : '';
     if (k !== schluessel) {
       schluessel = k;
       raster = el('div', { className: 'raster' });
